@@ -321,7 +321,8 @@ class MarketEconomicMetricsIntegrationTest extends PostgresTestSupport {
 
     private InstrumentationFailure failInstrumentation(String market) {
         try {
-            Object original = ReflectionTestUtils.getField(economicMetrics, market);
+            String counterField = counterField(market);
+            Object original = ReflectionTestUtils.getField(economicMetrics, counterField);
             Method purchases = original.getClass().getDeclaredMethod("purchases");
             purchases.setAccessible(true);
             Counter delegate = (Counter) purchases.invoke(original);
@@ -329,11 +330,19 @@ class MarketEconomicMetricsIntegrationTest extends PostgresTestSupport {
             constructor.setAccessible(true);
             Counter failing = failingCounter(delegate);
             Object replacement = constructor.newInstance(failing, failing, failing);
-            ReflectionTestUtils.setField(economicMetrics, market, replacement);
-            return new InstrumentationFailure(economicMetrics, market, original);
+            ReflectionTestUtils.setField(economicMetrics, counterField, replacement);
+            return new InstrumentationFailure(economicMetrics, counterField, original);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("No se pudo preparar el fallo de instrumentacion.", exception);
         }
+    }
+
+    private static String counterField(String market) {
+        return switch (market) {
+            case "primary" -> "primaryMetrics";
+            case "p2p" -> "p2pMetrics";
+            default -> throw new IllegalArgumentException("Mercado de instrumentacion no soportado.");
+        };
     }
 
     private Counter failingCounter(Counter delegate) {

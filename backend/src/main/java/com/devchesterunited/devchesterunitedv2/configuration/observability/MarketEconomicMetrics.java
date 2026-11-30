@@ -19,20 +19,20 @@ public class MarketEconomicMetrics implements MarketEconomicMetricsRecorder {
     private static final String TOKENS_TRADED = "devchester.market.tokens.traded";
     private static final String TRADE_VOLUME = "devchester.market.trade.volume";
 
-    private final MarketCounters primary;
-    private final MarketCounters p2p;
+    private final MarketCounters primaryMetrics;
+    private final MarketCounters p2pMetrics;
 
     public MarketEconomicMetrics(MeterRegistry registry) {
-        primary = registerCounters(registry, PRIMARY);
-        p2p = registerCounters(registry, P2P);
+        primaryMetrics = registerCounters(registry, PRIMARY);
+        p2pMetrics = registerCounters(registry, P2P);
     }
 
     public void recordPrimaryPurchase(Long quantity, BigDecimal totalAmount) {
-        recordConfirmedPurchase(primary, quantity, totalAmount);
+        recordConfirmedPurchase(primaryMetrics, quantity, totalAmount);
     }
 
     public void recordP2pPurchase(Long quantity, BigDecimal totalAmount) {
-        recordConfirmedPurchase(p2p, quantity, totalAmount);
+        recordConfirmedPurchase(p2pMetrics, quantity, totalAmount);
     }
 
     private void recordConfirmedPurchase(MarketCounters counters, Long quantity,

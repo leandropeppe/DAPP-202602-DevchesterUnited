@@ -13,6 +13,6 @@ public class PlayerCatalogCacheInvalidationPublisher {
     }
 
     public void publicarTrasModificacion() {
-        eventos.publishEvent(new PlayerCatalogChangedEvent());
+        eventos.publishEvent(PlayerCatalogChangedEvent.INSTANCE);
     }
 }
