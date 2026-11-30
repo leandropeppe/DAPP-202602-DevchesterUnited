@@ -9,6 +9,7 @@ import com.devchesterunited.devchesterunitedv2.service.dto.estadisticas.Estadist
 import com.devchesterunited.devchesterunitedv2.service.dto.jugador.*;
 import com.devchesterunited.devchesterunitedv2.service.dto.shared.PaginacionResultado;
 import com.devchesterunited.devchesterunitedv2.service.interfaces.jugador.JugadorService;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class JugadorServiceImpl implements JugadorService {
     }
 
     @Override
+    @Cacheable(cacheNames = "playerCatalogPages", keyGenerator = "playerCatalogPageCacheKeyGenerator")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public JugadoresResultado consultar(FiltroJugadoresConsulta filtros) {
         Objects.requireNonNull(filtros, "Los filtros de consulta son obligatorios.");
@@ -45,6 +47,7 @@ public class JugadorServiceImpl implements JugadorService {
     }
 
     @Override
+    @Cacheable(cacheNames = "playerDetails", key = "#idPublico")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public JugadorDetalleResultado consultarDetalle(String idPublico) {
         UUID id = parsearIdPublico(idPublico);
@@ -66,6 +69,7 @@ public class JugadorServiceImpl implements JugadorService {
     }
 
     @Override
+    @Cacheable(cacheNames = "playerRankings", key = "#limite")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<JugadorRankingResultado> consultarRanking(int limite) {
         if (limite < 1 || limite > 100) {
