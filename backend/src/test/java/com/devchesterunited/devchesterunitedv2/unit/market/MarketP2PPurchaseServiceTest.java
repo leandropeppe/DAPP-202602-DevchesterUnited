@@ -28,6 +28,7 @@ import com.devchesterunited.devchesterunitedv2.persistence.market.repository.Ten
 import com.devchesterunited.devchesterunitedv2.persistence.market.repository.TradeP2PRepository;
 import com.devchesterunited.devchesterunitedv2.persistence.market.entity.TradeP2PEntity;
 import com.devchesterunited.devchesterunitedv2.exception.TokenMarketException;
+import com.devchesterunited.devchesterunitedv2.configuration.observability.MarketEconomicMetrics;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -63,8 +64,9 @@ class MarketP2PPurchaseServiceTest {
         MarketP2PPurchaseValidationService validation = mock(MarketP2PPurchaseValidationService.class);
         MarketP2PPurchasePersistenceServiceImpl persistence = mock(
                 MarketP2PPurchasePersistenceServiceImpl.class);
+        MarketEconomicMetrics economicMetrics = mock(MarketEconomicMetrics.class);
         MarketP2PPurchaseExecutionServiceImpl service = new MarketP2PPurchaseExecutionServiceImpl(
-                idempotency, validation, persistence);
+                idempotency, validation, persistence, economicMetrics);
         MarketP2PQuoteIdentity quote = new MarketP2PQuoteIdentity(QUOTE_ID, 2L);
         MarketP2PPurchaseSettlement settlement = mock(MarketP2PPurchaseSettlement.class);
         MarketP2PPurchaseResult result = mock(MarketP2PPurchaseResult.class);
@@ -81,6 +83,8 @@ class MarketP2PPurchaseServiceTest {
                 .thenReturn(settlement);
         when(persistence.liquidar(settlement)).thenReturn(result);
         when(result.tradeId()).thenReturn(TRADE_ID);
+        when(result.settlement()).thenReturn(new MarketP2PPurchaseResult.Settlement(SELLER_ID,
+                PLAYER_ID, 2L, null, null, new BigDecimal("5.00")));
         when(idempotency.confirmar(REQUEST_ID, EXECUTION_TOKEN, TRADE_ID))
                 .thenReturn(confirmedResult);
 
