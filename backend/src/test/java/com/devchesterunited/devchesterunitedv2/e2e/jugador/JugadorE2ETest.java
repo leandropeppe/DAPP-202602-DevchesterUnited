@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,6 +39,7 @@ class JugadorE2ETest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CacheManager cacheManager;
     private final List<String> secretos = new ArrayList<>();
 
     @Test
@@ -249,6 +251,8 @@ class JugadorE2ETest {
         insertar(3, "Phil", "Foden", "Premier League", "Manchester City", "Forward", 47, "Inglaterra");
         insertar(2, "Jude", "Bellingham", "LaLiga", "Real Madrid", "Midfielder", 5, "Inglaterra");
         insertar(1, "Julián", "Álvarez", "LaLiga", "Atlético de Madrid", "Forward", 9, "Argentina");
+        List.of("playerCatalogPages", "playerDetails", "playerRankings")
+                .forEach(nombre -> cacheManager.getCache(nombre).clear());
     }
 
     private void insertar(int id, String nombre, String apellido, String liga, String equipo,
