@@ -2,6 +2,10 @@
 
 ## 1. Estado real del proyecto
 
+**Estado actual (ampliacion 2026-11-29)**: La auditoria AOP, `AuditoriaAspect`, `AuditoriaEventWriter`, la correlacion y los diez pointcuts ya estan implementados y validados por T001-T051. El trabajo pendiente de esta ampliacion se limita al destino de archivo Logback, sus pruebas y la documentacion de evidencia.
+
+La observacion de esta seccion sobre la ausencia inicial de AOP corresponde al baseline historico del 2026-11-25; no describe el estado actual del proyecto.
+
 **Decision**: Diseñar sobre `backend/`, con Java 21 y Spring Boot 3.5.16.
 
 **Rationale**: `backend/build.gradle` declara Web, Security, OAuth2 Resource Server, Actuator, Micrometer Prometheus, JPA, Flyway, Testcontainers y ArchUnit 1.5.1. No declara actualmente `spring-boot-starter-aop`, `@Aspect`, MDC ni una política propia de correlation ID.
@@ -58,6 +62,8 @@
 
 ## 8. Dependencia AOP
 
+Esta decision pertenece a la implementacion original y ya esta resuelta: Spring AOP y `AuditoriaAspect` forman parte del estado actual validado por T001-T051. No se debe volver a agregar ni investigar esta dependencia para T052-T063.
+
 **Decision**: Incorporar explícitamente `org.springframework.boot:spring-boot-starter-aop` durante la implementación, sin modificarla en esta fase de planificación.
 
 **Rationale**: `build.gradle` no declara soporte AOP explícito. Una dependencia directa hace visible la intención y provee infraestructura compatible con Spring Boot del proyecto.
@@ -72,7 +78,25 @@
 
 **Alternatives considered**: Un único promedio, una prueba de carga abierta o agregar una métrica nueva. Se descartan por baja reproducibilidad, ruido y duplicación de Prometheus.
 
-## 10. Arquitectura y ArchUnit
+## 10. Contexto de arquitectura y ArchUnit
+
+## 11. Persistencia diaria con Logback
+
+**Decision**: Usar un logger dedicado de auditoria con `additivity=false`, conectado al appender de consola vigente y a un `RollingFileAppender` con `TimeBasedRollingPolicy`, `fileNamePattern=logs/auditoria/auditoria-%d{yyyy-MM-dd}.log` y `maxHistory=7`. El archivo activo sera `logs/auditoria/auditoria.log` relativo a `backend/`, con propiedad parametrizable para despliegues.
+
+**Rationale**: El rolling temporal de Logback satisface la rotacion diaria y la retencion sin scheduler ni endpoint. Un logger dedicado evita que eventos de negocio, seguridad o framework entren al archivo; `additivity=false` evita propagacion y duplicados. Mantener el appender de consola conserva la observabilidad existente.
+
+**Alternatives considered**: Escribir manualmente con `java.nio`, agregar un segundo writer, usar un scheduler de rotacion, guardar en base de datos o enviar directamente a Logstash/Elasticsearch. Se descartan por duplicacion, responsabilidades operativas adicionales, persistencia no solicitada o acoplamiento externo.
+
+## 12. Seguridad y degradacion del archivo
+
+**Decision**: El archivo reutiliza exactamente el mensaje constante y la allowlist del `AuditoriaEventWriter`; no agrega datos al evento. La indisponibilidad del appender queda aislada por el comportamiento best effort ya definido, sin cambiar el resultado ni la excepcion de negocio.
+
+**Rationale**: La persistencia es un segundo destino del mismo evento y no debe crear una nueva superficie de datos. Las pruebas inspeccionaran el archivo y la consola con eventos sinteticos, incluyendo credenciales, headers y errores prohibidos.
+
+**Alternatives considered**: Enmascarar despues de renderizar, registrar excepciones del appender con payload completo o hacer fallar la operacion cuando el archivo no esta disponible. Se descartan por riesgo de exposicion y regresion funcional.
+
+## 13. Arquitectura y ArchUnit (continuacion)
 
 **Decision**: Mantener todas las clases nuevas en `configuration.auditoria` y validar las 21 pruebas de `ArchitectureTest` sin modificar sus reglas.
 

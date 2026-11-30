@@ -84,6 +84,20 @@ Resultado esperado: incremento mediano <=10% y p95 <=20%, conforme a SC-008.
 
 ## Smoke test de arranque local
 
+### Persistencia diaria de archivos
+
+La implementacion posterior debera validar desde `backend/`:
+
+1. Emitir una operacion auditada y comprobar que START aparece inmediatamente en `backend/logs/auditoria/auditoria.log`; comprobar lo mismo para END.
+2. Capturar la consola y el archivo y verificar que ambos contienen el mismo evento logico una sola vez, con los campos `audit.*` actuales y los mismos identificadores de correlacion.
+3. Emitir mensajes de negocio, seguridad y framework junto con auditoria y comprobar que el archivo solo contiene lineas `audit_event` del logger dedicado; la consola debe mantener su salida vigente.
+4. Ejecutar una prueba con reloj/fecha controlados y comprobar un archivo historico por dia, `maxHistory=7`, conservacion de siete historicos y eliminacion del mas antiguo sin borrar el activo.
+5. Ejecutar la misma prueba con ruta parametrizada y comprobar el valor por defecto `backend/logs/auditoria/` relativo al directorio de ejecucion.
+6. Simular un error de permisos o un appender de archivo fallido y comprobar que la operacion conserva resultado, excepcion, seguridad, correlacion y salida de consola disponible.
+7. Verificar con `git status --short --untracked-files=all` que `backend/logs/auditoria/*.log` no queda versionable. No inspeccionar ni imprimir secretos durante la prueba.
+
+Configuracion prevista: `backend/src/main/resources/logback-spring.xml`, logger dedicado con `additivity=false`, `RollingFileAppender`, `TimeBasedRollingPolicy`, `fileNamePattern=logs/auditoria/auditoria-%d{yyyy-MM-dd}.log` y `maxHistory=7`. No se agregan endpoints, schedulers, bases de datos ni exportaciones CSV.
+
 1. Compilar desde `backend/` con la configuración local válida ya existente,
    sin imprimir ni copiar secretos: `./gradlew.bat compileJava --no-daemon --console=plain`.
 2. Levantar el backend usando el mecanismo local documentado por el proyecto y
@@ -105,6 +119,27 @@ La suite completa debe pasar sin migraciones nuevas, sin cambios de contrato
 funcional y sin duplicar métricas de Actuator/Prometheus. SonarCloud y la
 revisión de seguridad se ejecutan en el cierre de la feature según la
 Constitution.
+
+## Evidencia de ejecución T052–T063 (2026-11-30)
+
+- T052–T056: pruebas focales de Logback aprobadas; se utilizaron directorios temporales JUnit aislados para escritura, paridad, separación, seguridad y configuración de rolling.
+- T057–T058: `logback-spring.xml` aprobado con logger específico de `AuditoriaEventWriter`, `additivity=false`, consola, `RollingFileAppender`, `TimeBasedRollingPolicy`, rotación diaria, `maxHistory=7` y `AUDIT_LOG_DIR` parametrizable.
+- T059: no fue necesario modificar `AuditoriaEventWriter`; mantiene una única emisión SLF4J y el formato vigente.
+- T060: `backend/logs/auditoria/` quedó excluido explícitamente en `.gitignore`; los archivos generados no aparecen en `git status`.
+- T061: fallo del appender simulado deteniendo el appender de archivo; el writer no propagó el fallo y la prueba conservó el contrato del evento.
+- T062: ArchUnit, seguridad, Actuator, Prometheus, correlación y los diez pointcuts pasaron sin modificar tests existentes.
+- T063: suite focal y suite completa aprobadas; `git diff --check` sin salida.
+
+Resultado de pruebas: la suite completa ejecutó 1.209 tests, con 0 fallos y 0 errores. Las 21 reglas ArchUnit pasaron. Los tests de rotación verificaron la configuración diaria, `maxHistory=7` y el aislamiento temporal; no se escribieron archivos de prueba en el destino operativo por defecto.
+
+Ruta exacta por defecto, relativa al directorio de ejecución `backend/`: `C:\Users\Leandro\IdeaProjects\DevchesterUnitedV2\backend\logs\auditoria\auditoria.log`.
+
+Ejemplo de contenido generado:
+
+```text
+2026-11-30T02:11:42.081Z [Test worker] INFO  c.d.d.c.a.AuditoriaEventWriter - audit_event eventName=AUDIT_OPERATION operation=market.initialize stage=START result=STARTED timestamp=2026-11-30T02:11:42.081274200Z contextType=BACKGROUND executionCorrelationId=1edc4492-5644-46eb-8335-356a67b41787
+2026-11-30T02:11:42.095Z [Test worker] INFO  c.d.d.c.a.AuditoriaEventWriter - audit_event eventName=AUDIT_OPERATION operation=market.initialize stage=END result=SUCCESS durationMs=14 timestamp=2026-11-30T02:11:42.095348900Z contextType=BACKGROUND executionCorrelationId=1edc4492-5644-46eb-8335-356a67b41787
+```
 
 ## Evidencia de ejecución T047–T051 (2026-11-25/26)
 

@@ -6,6 +6,14 @@
 
 ## Summary
 
+### Extension: daily audit files
+
+La ampliacion agrega persistencia operativa en archivos `.log` diarios sin reemplazar la consola ni modificar el writer logico, los diez pointcuts o las operaciones de negocio. El archivo activo por defecto sera `backend/logs/auditoria/auditoria.log`; los historicos usaran `backend/logs/auditoria/auditoria-%d{yyyy-MM-dd}.log` y se conservaran durante siete dias.
+
+La configuracion prevista en `backend/src/main/resources/logback-spring.xml` usara un logger dedicado de auditoria con `additivity=false`, un `RollingFileAppender` con `TimeBasedRollingPolicy`, `fileNamePattern` diario y `maxHistory=7`. El logger tendra tanto el appender de consola vigente como el appender de archivo. El writer emitira una sola vez por evento; la separacion y ausencia de duplicados dependeran de la configuracion del logger, no de un segundo pointcut.
+
+La ruta sera parametrizable por logging, con el valor por defecto relativo al directorio de ejecucion `backend/`. Los archivos bajo `backend/logs/auditoria/` quedaran excluidos de Git en la implementacion posterior. Esta etapa solo documenta y planifica la configuracion.
+
 Se añadirá una capacidad transversal de auditoría para un conjunto cerrado de casos de uso existentes. La solución usará un aspecto Spring AOP aplicado a puntos de entrada públicos de servicios, un filtro HTTP previo a seguridad para crear el identificador interno de solicitud y un writer estructurado con allowlist. No se modificará la lógica de negocio, la persistencia, la cadena de seguridad ni las métricas de Actuator/Prometheus.
 
 La instrumentación se ubicará en `configuration.auditoria`, porque es una preocupación de infraestructura y no debe introducir dependencias desde `service`, `modelo` o `persistence` hacia configuración. Los métodos internos que no atraviesan un proxy Spring no se presentarán como auditados.
@@ -16,7 +24,7 @@ La instrumentación se ubicará en `configuration.auditoria`, porque es una preo
 
 **Primary Dependencies**: Spring Boot 3.5.16, Spring AOP/AspectJ runtime (dependencia explícita a incorporar durante la implementación), Spring Web/Servlet, SLF4J, Spring Security existente y MDC de SLF4J
 
-**Storage**: N/A. No se crearán tablas, migraciones ni repositorios de auditoría.
+**Storage**: No hay persistencia de dominio en PostgreSQL: no se crearán tablas, migraciones ni repositorios de auditoría. La ampliación sí genera archivos operativos de Logback en `logs/auditoria/`, que no son almacenamiento consultable por la aplicación.
 
 **Testing**: JUnit 5, Spring Boot Test, MockMvc, Spring Security Test, Testcontainers/PostgreSQL para regresión de integración y ArchUnit 1.5.1 para las 21 reglas existentes.
 
@@ -40,7 +48,7 @@ La instrumentación se ubicará en `configuration.auditoria`, porque es una preo
 | Modelo independiente | PASS | No se modifican clases de dominio ni se agregan entidades de auditoría. |
 | Integraciones externas | PASS | El aspecto observa casos de uso; no cambia adapters ni contratos de proveedores. |
 | Seguridad y secretos | PASS | El filtro no lee tokens; el writer usa allowlist y el código de error no usa mensajes ni causas completas. |
-| Persistencia/Flyway | PASS | No hay almacenamiento persistente ni migración. |
+| Persistencia/Flyway | PASS | No hay tablas, migraciones ni persistencia de auditoría en PostgreSQL; los archivos operativos de Logback quedan fuera de Flyway. |
 | Testing | PASS | Se planifican pruebas unitarias, Spring/MockMvc, concurrencia, seguridad, regresión y las 21 reglas ArchUnit. |
 | Observabilidad existente | PASS | No se agregan métricas ni se modifica Actuator/Prometheus; solo se usan logs SLF4J/MDC ya disponibles o provistos por AOP. |
 | Complejidad y robustez | PASS | El diseño separa correlación, selección, construcción y escritura; no captura `Error` ni depende de self-invocation. |
@@ -134,6 +142,10 @@ Para tareas programadas y eventos de startup no habrá ID HTTP inventado: el con
 El resolver mapeará solo categorías conocidas a códigos estables, por ejemplo: `VALIDATION_ERROR`, `AUTHENTICATION_ERROR`, `AUTHORIZATION_ERROR`, `NOT_FOUND`, `CONFLICT`, `CONCURRENCY_ERROR`, `EXTERNAL_PROVIDER_ERROR`, `PERSISTENCE_ERROR` y `UNEXPECTED_ERROR`. La clasificación usará tipos y contratos conocidos, nunca el texto del mensaje. Los stack traces quedan fuera del evento de auditoría; los logs funcionales existentes se preservan y no se reconfiguran como parte de esta feature.
 
 ## Tests and Validation Strategy
+
+### Daily file persistence validation
+
+Se agregaran pruebas de escritura inmediata START/END, coexistencia consola/archivo, exclusividad del logger dedicado, ausencia de duplicados, rotacion con reloj controlado, retencion de siete dias, ruta por defecto/parametrizada, exclusion de archivos del versionado y degradacion best effort del appender.
 
 - Unitarios de `CorrelationIdPolicy`/`CorrelacionHttpFilter`: generación, validación de límites, caracteres, ID externo separado, respuesta y limpieza.
 - Unitarios de `AuditoriaErrorCodeResolver`: tipos conocidos, fallback estable, ausencia de mensajes, headers y stack traces.

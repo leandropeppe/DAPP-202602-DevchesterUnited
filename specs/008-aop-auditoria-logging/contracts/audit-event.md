@@ -42,6 +42,18 @@ MUST construir campos desde una allowlist y no serializar objetos arbitrarios.
 
 ## Failure behavior
 
+## File sink contract
+
+- El mismo evento logico se emite una sola vez al logger dedicado y llega a la consola y al archivo.
+- Archivo activo por defecto: `backend/logs/auditoria/auditoria.log`.
+- Historicos: `backend/logs/auditoria/auditoria-%d{yyyy-MM-dd}.log`.
+- Rotacion: diaria mediante Logback `TimeBasedRollingPolicy`.
+- Retencion: siete dias (`maxHistory=7`).
+- El logger dedicado usa `additivity=false`; el archivo no recibe eventos de otros loggers.
+- La escritura del archivo es inmediata respecto de la llamada al writer; no hay lote, cola ni scheduler de rotacion.
+- Un fallo del archivo no cambia el resultado ni la excepcion de negocio y no habilita reintentos ilimitados.
+- La linea del archivo conserva exactamente `audit_event` y los campos `audit.*` de este contrato.
+
 El fallo al construir o emitir un evento es best effort. MUST NOT cambiar el
 resultado de negocio ni la excepción original. La pérdida de eventos durante
 una falla grave de logging es una limitación aceptada y no se representa como

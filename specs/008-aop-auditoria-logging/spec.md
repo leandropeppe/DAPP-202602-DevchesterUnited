@@ -77,6 +77,23 @@ Como equipo de desarrollo, quiero que la instrumentación sea transversal y no i
 2. **Given** una operación que produce métricas existentes, **When** se instrumenta, **Then** la feature no crea una segunda métrica equivalente ni modifica la configuración de observabilidad existente sin justificación aprobada.
 3. **Given** el conjunto vigente de reglas arquitectónicas, **When** se validan los cambios de la feature, **Then** todas las reglas continúan cumpliéndose y no aparecen dependencias circulares.
 
+### User Story 5 - Persistir la auditoría en archivos diarios (Priority: P1)
+
+Como responsable de operación, quiero disponer de los eventos de auditoría en archivos `.log` diarios, además de la consola, para que puedan ser recolectados posteriormente por Logstash, Elasticsearch u otra herramienta compatible.
+
+**Why this priority**: El archivo diario constituye el destino operativo persistente de la auditoría sin introducir una base de datos ni alterar el flujo de negocio.
+
+**Independent Test**: Emitir eventos START y END, inspeccionar el archivo activo y el archivo de consola, y comprobar escritura inmediata, exclusividad de auditoría, rotación diaria, retención de siete días, ausencia de duplicados y preservación del contrato.
+
+**Acceptance Scenarios**:
+
+1. **Given** una operación auditada, **When** se emite cada evento START o END, **Then** el evento aparece inmediatamente en el archivo activo y conserva exactamente los campos, formato e identificadores de correlación vigentes.
+2. **Given** el cambio de fecha del reloj de Logback, **When** se produce el primer evento del nuevo día, **Then** el archivo activo rota a un histórico con fecha y comienza el archivo diario siguiente sin intervención de la aplicación.
+3. **Given** históricos de auditoría con más de siete días, **When** Logback ejecuta la política de retención, **Then** conserva como máximo los siete días históricos configurados y elimina los más antiguos según la política de rolling.
+4. **Given** un archivo de auditoría, **When** se inspecciona su contenido, **Then** contiene exclusivamente eventos del logger de auditoría y no mensajes de otros loggers; la consola continúa recibiendo la salida vigente.
+5. **Given** una operación auditada que produce START y END, **When** se inspeccionan consola y archivo, **Then** cada evento lógico aparece una sola vez por destino y no se duplica por propagación del logger ni por pointcuts adicionales.
+6. **Given** una falla de escritura del archivo, **When** la operación de negocio continúa, **Then** se mantiene el comportamiento best effort, la consola conserva su salida si está disponible y no se modifica el resultado ni la excepción original.
+
 ### Edge Cases
 
 - Una solicitud llega sin correlation ID, con un valor vacío, excesivamente largo o con formato no permitido: debe generarse o normalizarse un identificador seguro sin bloquear una solicitud válida.
@@ -91,7 +108,9 @@ Como equipo de desarrollo, quiero que la instrumentación sea transversal y no i
 
 ### Functional Requirements
 
-**Inventario vigente:** esta especificación contiene 26 requisitos funcionales, identificados de forma continua como FR-001 a FR-026.
+La ampliacion documental incorpora FR-027 a FR-036; el inventario vigente completo queda compuesto por 36 requisitos funcionales, identificados de forma continua como FR-001 a FR-036.
+
+**Inventario vigente:** esta especificación contiene 36 requisitos funcionales, identificados de forma continua como FR-001 a FR-036.
 
 - **FR-001**: El sistema DEBE identificar y auditar las operaciones relevantes de sincronización, valorización y mercado definidas para esta feature mediante una selección explícita y verificable.
 - **FR-002**: Para cada operación seleccionada, el sistema DEBE registrar un evento de inicio y un evento de finalización.
@@ -110,7 +129,7 @@ Como equipo de desarrollo, quiero que la instrumentación sea transversal y no i
 - **FR-015**: Los errores DEBEN registrar información suficiente para diagnóstico —operación, correlación, tipo o código estable de error y duración— sin exponer secretos ni detalles sensibles.
 - **FR-016**: El registro de un evento no DEBE reemplazar, envolver, suprimir ni alterar una excepción funcional o técnica de la operación auditada.
 - **FR-017**: Una incidencia del propio mecanismo de logging o auditoría DEBE aislarse con comportamiento best effort, emitir como máximo una señal técnica controlada y NO DEBE impedir ni cambiar el resultado o la excepción original de la operación de negocio; se acepta pérdida de eventos ante fallas graves del proceso, destino o infraestructura de logs.
-- **FR-018**: La feature NO DEBE crear tablas, migraciones ni cambios de persistencia para almacenar auditorías.
+- **FR-018**: La feature NO DEBE crear tablas, migraciones ni cambios de persistencia en PostgreSQL para almacenar auditorías; esta exclusión no impide generar los archivos operativos `.log` definidos por FR-027 a FR-035.
 - **FR-019**: La feature NO DEBE modificar los algoritmos de valorización, scraping, sincronización ni operaciones de mercado.
 - **FR-020**: La feature NO DEBE duplicar métricas ya expuestas por la observabilidad existente ni modificar su configuración salvo justificación y aprobación explícitas.
 - **FR-021**: La instrumentación DEBE respetar la autenticación y autorización actuales, incluyendo JWT y API keys, sin debilitar sus controles.
@@ -119,6 +138,16 @@ Como equipo de desarrollo, quiero que la instrumentación sea transversal y no i
 - **FR-024**: Las pruebas nuevas DEBEN validar que el comportamiento funcional existente, las excepciones, la seguridad y las métricas no presentan regresiones.
 - **FR-025**: La solución DEBE mantener compatibilidad con Java 21, Spring Boot 3.5.16, la seguridad vigente, Actuator, Micrometer Prometheus, PostgreSQL, Flyway y Gradle, sin introducir cambios no justificados en dichas capacidades.
 - **FR-026**: La documentación funcional y los mensajes nuevos asociados a esta feature DEBEN seguir las convenciones de idioma del proyecto, manteniendo en inglés únicamente términos técnicos o normativos establecidos.
+- **FR-027**: El sistema DEBE escribir automáticamente cada evento START y END de auditoría en un archivo activo diario, con actualización inmediata después de su emisión, conservando simultáneamente la salida vigente en consola.
+- **FR-028**: La persistencia en archivo DEBE utilizar un logger dedicado de auditoría y un appender de rolling de Logback, sin modificar las operaciones de negocio, los diez pointcuts, el formato ni los campos del evento.
+- **FR-029**: El archivo activo DEBE ubicarse en `backend/logs/auditoria/auditoria.log` por defecto; los históricos DEBEN ubicarse en el mismo directorio con el patrón `auditoria-%d{yyyy-MM-dd}.log`, permitiendo parametrizar la ruta mediante la configuración de logging sin cambiar el contrato funcional.
+- **FR-030**: La rotación DEBE ser diaria según la zona horaria efectiva de Logback y DEBE conservar históricos durante siete días (`maxHistory=7`); la limpieza no DEBE afectar el archivo activo ni otros logs de la aplicación.
+- **FR-031**: El appender de archivo DEBE recibir exclusivamente eventos del logger dedicado de auditoría, con `additivity=false`; ningún evento de negocio, seguridad, framework o logger ajeno DEBE escribirse en el archivo de auditoría.
+- **FR-032**: La configuración DEBE mantener la emisión a consola y al archivo sin duplicar eventos dentro de cada destino ni entre pointcuts; un evento lógico START/END corresponde a una sola línea por appender.
+- **FR-033**: La escritura de archivo DEBE preservar la allowlist, el formato actual, `eventName`, `operation`, `stage`, `result`, `durationMs`, `timestamp`, `contextType`, los identificadores de correlación y `errorCode` cuando corresponda; no DEBE agregar secretos, argumentos, retornos, headers ni mensajes arbitrarios.
+- **FR-034**: La configuración de Logback DEBE ser best effort respecto del negocio: una indisponibilidad, error de permisos o fallo de rolling del archivo NO DEBE alterar resultados, excepciones, autenticación, autorización, métricas ni procesamiento de las operaciones auditadas.
+- **FR-035**: Los archivos activos e históricos generados bajo `backend/logs/auditoria/` y cualquier ruta local equivalente parametrizada DEBEN quedar excluidos del versionado de Git; no se DEBEN versionar eventos reales ni secretos.
+- **FR-036**: La ampliación NO DEBE incorporar endpoints administrativos, schedulers nuevos, bases de datos adicionales, migraciones ni exportaciones CSV para consultar o transportar los eventos.
 
 ### Key Entities
 
@@ -131,7 +160,7 @@ Como equipo de desarrollo, quiero que la instrumentación sea transversal y no i
 
 **Incluido**: auditoría transversal de operaciones seleccionadas de sincronización, valorización y mercado; inicio, finalización, duración, resultado, errores, correlación HTTP, protección de logs y pruebas automatizadas.
 
-**Excluido**: cambios de algoritmos o reglas de negocio; almacenamiento persistente de auditoría; nuevas métricas equivalentes; rediseño de autenticación/autorización; modificación no aprobada de la configuración de observabilidad; commits, push, merge o cambios de rama.
+**Excluido**: cambios de algoritmos o reglas de negocio; almacenamiento persistente de auditoría en PostgreSQL, tablas o migraciones; nuevas métricas equivalentes; rediseño de autenticación/autorización; modificación no aprobada de la configuración de observabilidad; commits, push, merge o cambios de rama. Los archivos operativos diarios de auditoría definidos en esta ampliación sí están incluidos.
 
 La selección de operaciones será explícita y limitada a los puntos de entrada definidos durante la planificación; no se instrumentarán indiscriminadamente todos los servicios. Dado el modelo de interceptación basado en proxies, solo se auditarán invocaciones que atraviesen el proxy de Spring; las llamadas internas por self-invocation y otros métodos que no atraviesen el proxy quedarán fuera, deberán identificarse durante el diseño y no se presentarán como auditados.
 
@@ -148,6 +177,11 @@ La selección de operaciones será explícita y limitada a los puntos de entrada
 - **SC-007**: La ejecución completa de las pruebas relevantes no presenta métricas duplicadas respecto del conjunto existente ni requiere nuevas tablas o migraciones.
 - **SC-008**: En una comparación reproducible con la misma compilación, configuración, operación, dataset sintético y entorno, después de un período de calentamiento controlado y 30 pares alternados por escenario, el tratamiento con AOP y writer habilitados mantiene un incremento mediano de duración igual o inferior al 10% y un incremento del percentil 95 igual o inferior al 20% frente a la baseline sin aspecto; las muestras, método, versión y entorno se almacenan en `backend/build/diagnostics/auditoria-performance/`, sin atribuir al backend el tiempo externo del destino de logs. Una serie diagnóstica adicional con writer controlado sin emisión se utiliza únicamente para estimar el costo del writer y no para eliminar el costo total de AOP.
 - **SC-009**: El equipo puede rastrear una solicitud de extremo a extremo usando su identificador de correlación sin inspeccionar credenciales ni datos sensibles.
+- **SC-010**: Cada evento START/END aceptado por el writer aparece inmediatamente una vez en el archivo activo diario y una vez en la salida de consola, sin duplicación por configuración de logging; el contenido coincide con el contrato vigente.
+- **SC-011**: La prueba de rotación con fechas controladas genera un archivo histórico por día, conserva siete días históricos y elimina el octavo o más antiguo sin afectar el activo.
+- **SC-012**: La inspección de archivos de auditoría con eventos de negocio, seguridad y framework concurrentes confirma que el 100% de sus líneas corresponde al logger dedicado y a eventos `AUDIT_OPERATION`; la consola sigue recibiendo los eventos de auditoría.
+- **SC-013**: Las pruebas de degradación del appender de archivo confirman que las operaciones mantienen el resultado, la excepción original, la autenticación, la autorización y la correlación, aplicando best effort.
+- **SC-014**: La verificación de control de versiones confirma que `backend/logs/auditoria/` y sus archivos `.log` no aparecen como archivos versionables, y que no se agregan endpoints, schedulers, bases de datos ni exportaciones CSV.
 
 ## Assumptions
 

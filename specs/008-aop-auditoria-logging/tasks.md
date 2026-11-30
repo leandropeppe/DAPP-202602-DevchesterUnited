@@ -9,7 +9,7 @@ description: "Task list for transversal audit and secure logging"
 
 **Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`
 
-**Scope rule**: Todas las tareas de implementación agregan archivos nuevos o modifican únicamente `backend/build.gradle` para la dependencia AOP. No se modifican tests existentes, lógica de negocio, Spring Security, Actuator, Prometheus, tablas ni migraciones.
+**Scope rule**: Las tareas de esta ampliación pueden crear o modificar `backend/src/main/resources/logback-spring.xml`, `.gitignore` y, únicamente si resulta necesario para seleccionar el logger dedicado sin duplicar emisiones, `backend/src/main/java/com/devchesterunited/devchesterunitedv2/configuration/auditoria/AuditoriaEventWriter.java`. No se modifican tests existentes salvo necesidad justificada; tampoco se modifican los diez pointcuts, la lógica de negocio, Spring Security, Actuator, Prometheus, Grafana, PostgreSQL, tablas ni migraciones.
 
 ## Phase 1: Setup (Shared Infrastructure)
 
@@ -163,9 +163,38 @@ description: "Task list for transversal audit and secure logging"
 
 ---
 
+## Phase 8: Daily audit file persistence (Priority: P1)
+
+**Goal**: Persistir automaticamente los eventos existentes en archivos `.log` diarios mediante Logback, conservar consola, separar el contenido de auditoria, rotar y retener siete dias sin cambiar negocio ni seguridad.
+
+**Independent Test**: Emitir START/END de una operacion auditada y comprobar escritura inmediata en consola y archivo, exactamente una vez por destino, rotacion diaria, retencion de siete dias, exclusividad, seguridad y best effort.
+
+### Tests for daily file persistence
+
+- [X] T052 [P] Crear `backend/src/test/java/com/devchesterunited/devchesterunitedv2/unit/auditoria/AuditoriaLogbackConfigurationTest.java` para verificar logger dedicado, `additivity=false`, appenders de consola y archivo, mensaje/formato vigente y ausencia de appender general en el archivo.
+- [X] T053 [P] Crear `backend/src/test/java/com/devchesterunited/devchesterunitedv2/integration/auditoria/AuditoriaFileImmediateWriteIntegrationTest.java` para emitir START y END y comprobar que aparecen inmediatamente en `backend/logs/auditoria/auditoria.log`, con todos los campos e identificadores vigentes.
+- [X] T054 [P] Crear `backend/src/test/java/com/devchesterunited/devchesterunitedv2/integration/auditoria/AuditoriaConsoleFileParityTest.java` para comprobar salida simultanea en consola y archivo, una sola linea por evento logico y ausencia de duplicacion por propagacion o pointcuts.
+- [X] T055 [P] Crear `backend/src/test/java/com/devchesterunited/devchesterunitedv2/integration/auditoria/AuditoriaLogSeparationSecurityTest.java` para mezclar eventos de negocio, framework y seguridad y confirmar que el archivo contiene exclusivamente `AUDIT_OPERATION`, sin credenciales, secretos, headers, argumentos, retornos, mensajes o causas.
+- [X] T056 [P] Crear `backend/src/test/java/com/devchesterunited/devchesterunitedv2/integration/auditoria/AuditoriaLogRotationRetentionTest.java` con reloj/fechas controlados para verificar un historico diario, `maxHistory=7`, conservacion de siete dias y eliminacion de historicos mas antiguos sin afectar el activo.
+
+### Logging configuration and implementation tasks (planned for implementation stage)
+
+- [X] T057 Implementar `backend/src/main/resources/logback-spring.xml` con logger dedicado de auditoria, `RollingFileAppender`, `TimeBasedRollingPolicy`, archivo activo `logs/auditoria/auditoria.log`, `fileNamePattern=logs/auditoria/auditoria-%d{yyyy-MM-dd}.log`, rotacion diaria y `maxHistory=7`, manteniendo el appender de consola vigente.
+- [X] T058 Implementar la propiedad de ruta parametrizable en `backend/src/main/resources/logback-spring.xml`, con valor por defecto relativo a `backend/`, sin agregar propiedades de negocio, endpoints ni schedulers.
+- [X] T059 Ajustar unicamente el destino del logger en `backend/src/main/java/com/devchesterunited/devchesterunitedv2/configuration/auditoria/AuditoriaEventWriter.java` para emitir una vez al logger dedicado, conservar mensaje/campos/MDC actuales y no crear un segundo writer ni pointcut. No fue necesario modificar el writer: su logger especifico existente quedo configurado directamente.
+- [X] T060 Actualizar el `.gitignore` del repositorio en `.gitignore` para excluir `backend/logs/auditoria/` y sus archivos `.log`, sin versionar evidencia real, secretos ni archivos generados.
+
+### Regression, security and final validation
+
+- [X] T061 [P] Completar `AuditoriaBestEffortTest` y una prueba de integracion para simular fallo del appender de archivo y comprobar que resultado, excepcion original, autenticacion, autorizacion, correlacion y consola disponible no cambian.
+- [X] T062 [P] Ejecutar `ObservabilitySecurityRegressionTest` y las pruebas existentes de los diez pointcuts, seguridad, Actuator, Prometheus y contratos funcionales, verificando que la configuracion de archivo no cambia ninguno de esos comportamientos ni requiere modificar tests existentes.
+- [X] T063 Verificar en `backend/` con `git status --short --untracked-files=all` que los logs no son versionables, ejecutar la suite focal y la suite completa, y documentar evidencia de persistencia, rotacion, retencion, separacion, seguridad, no duplicacion y regresion en `specs/008-aop-auditoria-logging/quickstart.md`.
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
+
+- **Daily audit file persistence (Phase 8)**: Depende de T010 y de los contratos vigentes; T052-T056 pueden prepararse en paralelo, T057-T060 implementan la configuracion, y T061-T063 cierran regresion y evidencia.
 
 - **Setup (Phase 1)**: No depende de otras fases; T001–T004 preparan AOP y directorios.
 - **Foundational (Phase 2)**: Depende de Setup; T005–T010 bloquean las historias. T010 deja disponible la versión segura del writer antes de cualquier integración HTTP, incluida T028.
@@ -190,6 +219,8 @@ description: "Task list for transversal audit and secure logging"
 - Cada checkpoint debe pasar antes de iniciar el siguiente grupo dependiente.
 
 ## Parallel Opportunities
+
+- T052-T056 son pruebas independientes y pueden prepararse en paralelo; T057-T058 comparten `logback-spring.xml` y deben coordinarse; T061-T062 pueden ejecutarse en paralelo despues de la configuracion; T063 es el gate final.
 
 - T002 y T003 pueden ejecutarse en paralelo después de T001.
 - T008 y T009 pueden ejecutarse en paralelo después de T005–T007.

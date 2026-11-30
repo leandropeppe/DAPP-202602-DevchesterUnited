@@ -43,6 +43,24 @@ El resolver puede mapear excepciones conocidas del proyecto a estos códigos, pe
 
 ## Relaciones y ciclo de vida
 
+## Destino de archivo de auditoria
+
+El archivo no es una entidad de dominio ni una persistencia consultable por la aplicacion; es un destino operativo de los mismos `AuditoriaEvento` efimeros.
+
+| Elemento | Regla |
+|---|---|
+| Archivo activo | `backend/logs/auditoria/auditoria.log` por defecto |
+| Historico | `backend/logs/auditoria/auditoria-%d{yyyy-MM-dd}.log` en el mismo directorio |
+| Rotacion | Diaria, gestionada por Logback/`TimeBasedRollingPolicy` |
+| Retencion | `maxHistory=7`, sin afectar el activo ni otros loggers |
+| Seleccion | Solo logger dedicado de auditoria, con `additivity=false` |
+| Destinos | Consola vigente y archivo, una emision logica por evento |
+| Versionado | `backend/logs/auditoria/` y `*.log` locales excluidos de Git |
+
+La linea escrita conserva el mensaje constante `audit_event` y los campos `audit.*` ya definidos. No se agregan campos para el archivo, no se serializan objetos de negocio y una falla del appender sigue la politica best effort.
+
+### Flujo temporal
+
 ```text
 HTTP request
   └── CorrelacionContext (temporal)

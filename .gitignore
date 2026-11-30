@@ -47,6 +47,7 @@ target/
 !gradle/wrapper/gradle-wrapper.jar
 !backend/gradle/wrapper/gradle-wrapper.jar
 *.log
+backend/logs/auditoria/
 .env*
 .DS_Store
 Thumbs.db
