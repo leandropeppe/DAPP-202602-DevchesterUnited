@@ -28,17 +28,20 @@ public class MarketPurchaseServiceImpl implements MarketPurchaseService {
     private final MarketRejectionFinalizationService rejectionFinalization;
     private final TransaccionConfirmadaMercadoRepository transacciones;
     private final Clock clock;
+    private final MarketEconomicMetricsRecorder economicMetrics;
 
     @Autowired
     public MarketPurchaseServiceImpl(MarketIdempotencyService idempotencia,
             MarketPurchaseExecutionService execution,
             MarketRejectionFinalizationService rejectionFinalization,
-            TransaccionConfirmadaMercadoRepository transacciones, Clock clock) {
+            TransaccionConfirmadaMercadoRepository transacciones, Clock clock,
+            MarketEconomicMetricsRecorder economicMetrics) {
         this.idempotencia = idempotencia;
         this.execution = execution;
         this.rejectionFinalization = rejectionFinalization;
         this.transacciones = transacciones;
         this.clock = clock;
+        this.economicMetrics = economicMetrics;
     }
 
     /** Compatibilidad de construcción para las pruebas unitarias existentes. */
@@ -52,7 +55,7 @@ public class MarketPurchaseServiceImpl implements MarketPurchaseService {
         this(idempotencia,
                 new MarketPurchaseExecutionServiceImpl(idempotencia, estados, jugadores,
                         cabeceras, cotizaciones, contrapartes, persistencia, clock),
-                (solicitudId, token, attempt) -> null, transacciones, clock);
+                (solicitudId, token, attempt) -> null, transacciones, clock, null);
     }
 
     @Override
@@ -71,13 +74,21 @@ public class MarketPurchaseServiceImpl implements MarketPurchaseService {
         }
 
         try {
-            return execution.ejecutar(request, claim);
+            return recordConfirmedPurchase(execution.ejecutar(request, claim));
         } catch (TokenMarketException failure) {
             if (esRechazoDefinitivo(failure.reason())) {
                 finalizarRechazo(request, claimed, failure);
             }
             throw failure;
         }
+    }
+
+    private MarketPurchaseResult recordConfirmedPurchase(MarketPurchaseResult result) {
+        if (economicMetrics != null && result.estado() == MarketIdempotencyStatus.CONFIRMED
+                && result.transaccionId() != null) {
+            economicMetrics.recordPrimaryPurchase(result.cantidad(), result.montoTotal());
+        }
+        return result;
     }
 
     private void finalizarRechazo(MarketPurchaseRequest request,

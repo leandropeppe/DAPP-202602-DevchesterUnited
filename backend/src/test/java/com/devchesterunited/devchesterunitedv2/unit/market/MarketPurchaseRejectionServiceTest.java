@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.devchesterunited.devchesterunitedv2.exception.TokenMarketException;
+import com.devchesterunited.devchesterunitedv2.configuration.observability.MarketEconomicMetrics;
 import com.devchesterunited.devchesterunitedv2.persistence.market.repository.TransaccionConfirmadaMercadoRepository;
 import com.devchesterunited.devchesterunitedv2.service.impl.market.MarketPurchaseServiceImpl;
 import com.devchesterunited.devchesterunitedv2.service.interfaces.market.MarketIdempotencyService;
@@ -43,6 +44,7 @@ class MarketPurchaseRejectionServiceTest {
     @Mock private MarketPurchaseExecutionService execution;
     @Mock private MarketRejectionFinalizationService finalization;
     @Mock private TransaccionConfirmadaMercadoRepository transactions;
+    @Mock private MarketEconomicMetrics economicMetrics;
 
     private MarketPurchaseServiceImpl service;
     private MarketPurchaseRequest request;
@@ -51,7 +53,7 @@ class MarketPurchaseRejectionServiceTest {
     @BeforeEach
     void setUp() {
         service = new MarketPurchaseServiceImpl(idempotency, execution, finalization,
-                transactions, Clock.fixed(NOW, ZoneOffset.UTC));
+                transactions, Clock.fixed(NOW, ZoneOffset.UTC), economicMetrics);
         request = new MarketPurchaseRequest(USER_ID, "purchase-key", PLAYER_ID, 2L, QUOTE_ID, 1L);
         MarketIdempotencyResult result = new MarketIdempotencyResult(REQUEST_ID, USER_ID,
                 "purchase-key", "PURCHASE", "a".repeat(64), MarketIdempotencyStatus.PROCESSING,

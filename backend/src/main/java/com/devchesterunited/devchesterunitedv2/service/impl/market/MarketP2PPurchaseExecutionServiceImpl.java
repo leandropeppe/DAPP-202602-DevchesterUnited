@@ -10,6 +10,7 @@ import com.devchesterunited.devchesterunitedv2.service.dto.market.MarketP2PPurch
 import com.devchesterunited.devchesterunitedv2.service.dto.market.MarketP2PPurchaseSettlement;
 import com.devchesterunited.devchesterunitedv2.service.dto.market.MarketP2PQuoteIdentity;
 import com.devchesterunited.devchesterunitedv2.service.interfaces.market.MarketIdempotencyService;
+import com.devchesterunited.devchesterunitedv2.service.interfaces.market.MarketEconomicMetricsRecorder;
 import com.devchesterunited.devchesterunitedv2.service.interfaces.market.MarketP2PPurchaseService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,13 +23,16 @@ public class MarketP2PPurchaseExecutionServiceImpl implements MarketP2PPurchaseS
     private final MarketIdempotencyService idempotencia;
     private final MarketP2PPurchaseValidationService validacion;
     private final MarketP2PPurchasePersistenceServiceImpl persistencia;
+    private final MarketEconomicMetricsRecorder economicMetrics;
 
     public MarketP2PPurchaseExecutionServiceImpl(MarketIdempotencyService idempotencia,
             MarketP2PPurchaseValidationService validacion,
-            MarketP2PPurchasePersistenceServiceImpl persistencia) {
+            MarketP2PPurchasePersistenceServiceImpl persistencia,
+            MarketEconomicMetricsRecorder economicMetrics) {
         this.idempotencia = idempotencia;
         this.validacion = validacion;
         this.persistencia = persistencia;
+        this.economicMetrics = economicMetrics;
     }
 
     @Override
@@ -66,6 +70,8 @@ public class MarketP2PPurchaseExecutionServiceImpl implements MarketP2PPurchaseS
             throw new TokenMarketException(TokenMarketException.Reason.STALE_REQUEST,
                     "La compra P2P no tiene un resultado confirmable.");
         }
+        economicMetrics.recordP2pPurchase(result.settlement().quantity(),
+                result.settlement().totalAmount());
         return result;
     }
 
